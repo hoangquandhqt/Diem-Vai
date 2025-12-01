@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>App tính Kết quả - Nâng cao</title>
+
+<style>
+body { font-family: Arial; padding: 20px; background: #f9f9f9; }
+h2 { font-size: 28px; margin-bottom: 20px; }
+
+label { display: block; font-size: 18px; margin-top: 10px; }
+input, select {
+    width: 100%; max-width: 300px; padding: 10px; font-size: 18px; margin-top: 5px;
+}
+
+button {
+    padding: 12px 25px; font-size: 18px; margin-top: 10px; margin-right: 10px;
+    cursor: pointer; border: none; border-radius: 5px;
+}
+button#tinh { background: #4CAF50; color: white; }
+button#xuat { background: #2196F3; color: white; }
+
+.result { margin-top: 20px; font-size: 20px; font-weight: bold; background: #f2f2f2; padding: 15px; border-radius: 8px; }
+.formula { margin-top: 15px; padding: 15px; background: #fff6d5; border-left: 5px solid #f4b400; font-size: 18px; }
+
+.table-container { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 20px; }
+table { border-collapse: collapse; width: 100%; min-width: 900px; }
+th, td { border: 1px solid #aaa; padding: 8px; font-size: 16px; text-align: center; }
+th { background: #f0f0f0; }
+.delete-btn { padding: 5px 10px; font-size: 14px; background: #ff4444; color: white; border: none; cursor: pointer; border-radius: 5px; }
+
+@media (max-width: 600px) {
+    button { width: 100%; margin-right: 0; margin-bottom: 10px; }
+}
+</style>
+</head>
+<body>
+
+<h2>Ứng dụng tính Kết quả - Nâng cao</h2>
+
+<div>
+    <label>Khách:</label><input id="khach" type="text">
+    <label>Ngày nhập:</label><input id="ngay_nhap" type="date">
+    <label>Ngày kiểm:</label><input id="ngay_kiem" type="date">
+
+    <label>Số lỗi:</label><input type="text" pattern="[0-9]*" id="so_loi" value="20">
+    <label>Số mét:</label><input type="text" pattern="[0-9]*" id="so_met" value="80">
+    <label>Khổ (cm):</label><input type="text" pattern="[0-9]*" id="kho_cm" value="125">
+    <label>Số roll:</label><input type="text" pattern="[0-9]*" id="so_roll" value="1">
+    <label>Số kg:</label><input type="text" pattern="[0-9]*" id="so_kg" value="50">
+
+    <button id="tinh">Tính</button>
+    <button id="xuat">Xuất Excel</button>
+</div>
+
+<div class="result" id="result"></div>
+
+<hr>
+
+<h3>Lọc/Tìm kiếm lịch sử</h3>
+<div>
+    <label>Khách:</label><input id="filter_khach" type="text" placeholder="Tên khách...">
+    <label>Ngày nhập:</label><input id="filter_ngay_nhap" type="date">
+    <label>Ngày kiểm:</label><input id="filter_ngay_kiem" type="date">
+    <button id="apply_filter">Áp dụng lọc</button>
+    <button id="reset_filter">Xóa lọc</button>
+</div>
+
+<div class="table-container" id="history"></div>
+
+<!-- load XLSX offline -->
+<script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+<script>
+let historyData = JSON.parse(localStorage.getItem("historyData")) || [];
+
+function formatNumber(n){ return Number(n.toFixed(2)); }
+
+function renderHistoryTable(data = null){
+    let arr = data || historyData;
+    if(arr.length===0){
+        document.getElementById("history").innerHTML="<p>Chưa có lịch sử.</p>";
+        return;
+    }
+    let html = `<table>
+        <tr>${Object.keys(arr[0]).map(k=>`<th>${k}</th>`).join("")}<th>Xóa</th></tr>`;
+    arr.forEach((r,index)=>{
+        html += `<tr>
+            ${Object.values(r).map(v=>`<td>${v}</td>`).join("")}
+            <td><button class="delete-btn" data-index="${index}">Xóa</button></td>
+        </tr>`;
+    });
+    html += "</table>";
+    document.getElementById("history").innerHTML=html;
+
+    document.querySelectorAll(".delete-btn").forEach(btn=>{
+        btn.addEventListener("click", ()=>{
+            let i = parseInt(btn.getAttribute("data-index"));
+            if(confirm("Xóa dòng này?")){
+                historyData.splice(i,1);
+                localStorage.setItem("historyData",JSON.stringify(historyData));
+                renderHistoryTable();
+            }
+        });
+    });
+}
+
+function tinhKetQua(){
+    let khach=document.getElementById('khach').value;
+    let ngay_nhap=document.getElementById('ngay_nhap').value;
+    let ngay_kiem=document.getElementById('ngay_kiem').value;
+
+    let so_loi=parseFloat(document.getElementById('so_loi').value);
+    let so_met=parseFloat(document.getElementById('so_met').value);
+    let kho_cm=parseFloat(document.getElementById('kho_cm').value);
+    let so_roll=parseFloat(document.getElementById('so_roll').value);
+    let so_kg=parseFloat(document.getElementById('so_kg').value);
+
+    if(isNaN(so_loi)||isNaN(so_met)||isNaN(kho_cm)){
+        alert("Vui lòng nhập đầy đủ số liệu hợp lệ.");
+        return;
+    }
+
+    let so_yard = so_met*1.09361;
+    let kho_inch = kho_cm/2.54;
+    if(so_yard===0||kho_inch===0){ alert("Số yard hoặc khổ inch không thể bằng 0!"); return; }
+
+    let ket_qua = (so_loi*3600)/(so_yard*kho_inch);
+    ket_qua=formatNumber(ket_qua);
+
+    document.getElementById('result').innerHTML=`
+        <div>Kết quả: <span style="color:#d40000; font-size:24px">${ket_qua}</span></div>
+        <div class="formula">
+            <b>Công thức:</b><br>
+            Kết quả = (Số lỗi × 3600) / (Số yard × Khổ inch)<br>
+            Yard = ${so_met} × 1.09361 = <b>${formatNumber(so_yard)}</b><br>
+            Inch = ${kho_cm} ÷ 2.54 = <b>${formatNumber(kho_inch)}</b><br>
+            = (${so_loi} × 3600) / (${formatNumber(so_yard)} × ${formatNumber(kho_inch)})<br>
+            = <b style="color:#d40000">${ket_qua}</b>
+        </div>
+    `;
+
+    const record = {
+        "Khách": khach,
+        "Ngày nhập": ngay_nhap,
+        "Ngày kiểm": ngay_kiem,
+        "Số lỗi": so_loi,
+        "Số mét": so_met,
+        "Yard": formatNumber(so_yard),
+        "Khổ cm": kho_cm,
+        "Khổ inch": formatNumber(kho_inch),
+        "Roll": so_roll,
+        "Kg": so_kg,
+        "Kết quả": ket_qua
+    };
+
+    historyData.push(record);
+    localStorage.setItem("historyData", JSON.stringify(historyData));
+    renderHistoryTable();
+}
+
+function xuatExcel(){
+    if(historyData.length===0){ alert("Không có dữ liệu để xuất."); return; }
+    let ws = XLSX.utils.json_to_sheet(historyData);
+    let wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Lịch sử");
+    XLSX.writeFile(wb,"lich_su_tinh.xlsx");
+}
+
+// Lọc
+function applyFilter(){
+    let fk = document.getElementById("filter_khach").value.toLowerCase();
+    let fn = document.getElementById("filter_ngay_nhap").value;
+    let fk_ngaykiem = document.getElementById("filter_ngay_kiem").value;
+
+    let filtered = historyData.filter(r=>{
+        let ok=true;
+        if(fk && !r["Khách"].toLowerCase().includes(fk)) ok=false;
+        if(fn && r["Ngày nhập"]!==fn) ok=false;
+        if(fk_ngaykiem && r["Ngày kiểm"]!==fk_ngaykiem) ok=false;
+        return ok;
+    });
+
+    renderHistoryTable(filtered);
+}
+
+function resetFilter(){
+    document.getElementById("filter_khach").value="";
+    document.getElementById("filter_ngay_nhap").value="";
+    document.getElementById("filter_ngay_kiem").value="";
+    renderHistoryTable();
+}
+
+// Event
+document.getElementById("tinh").addEventListener("click", tinhKetQua);
+document.getElementById("xuat").addEventListener("click", xuatExcel);
+document.getElementById("apply_filter").addEventListener("click", applyFilter);
+document.getElementById("reset_filter").addEventListener("click", resetFilter);
+
+renderHistoryTable();
+</script>
+
+</body>
+</html>
